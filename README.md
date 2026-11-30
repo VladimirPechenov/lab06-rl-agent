@@ -5,7 +5,7 @@
 **Студент:** Печенов В. В. · **Группа:** ИВТ-465 · **Дата:** 17.11.2026.
 **Стек:** Python / Gymnasium / Stable-Baselines3 / PyTorch / TensorBoard.
 
-**[Отчёт PDF, 6 страниц](docs/report.pdf)** · **[Отчёт Markdown](docs/report.md)** ·
+**[Протокол защиты с пояснениями к коду](docs/protocol/README.md)** · **[Отчёт PDF, 6 страниц](docs/report.pdf)** · **[Отчёт Markdown](docs/report.md)** ·
 **[Видео: пять полных эпизодов](https://drive.google.com/file/d/1nLk3H5OV0YQchjVa4kzpn48OO6WsL1uk/view?usp=drivesdk)** ·
 **[Release v1.0: модели, TensorBoard и резервное видео](https://github.com/VladimirPechenov/lab06-rl-agent/releases/tag/v1.0)**
 
