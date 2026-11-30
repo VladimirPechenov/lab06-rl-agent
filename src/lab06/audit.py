@@ -11,24 +11,32 @@ from .common import MODELS, RESULTS, load_cfg
 
 
 def audit(check_models=False):
-    """Проверяет журналы и метрики, а с check_models сверяет файлы весов по хешам."""
+    """Проверяет сохранённые результаты без повторного обучения или запуска среды.
+
+    С check_models также читает архивы весов и сверяет SHA-256 с журналом обучения.
+    При расхождении соответствующее утверждение прерывает проверку.
+    """
     for algo in ("ppo", "dqn"):
         folder = RESULTS / algo
         meta = json.loads((folder / "train.json").read_text())
+        # Снимок настроек должен совпадать с текущим YAML, а фактический бюджет — с заданным.
         cfg = load_cfg(folder.parents[1] / "configs" / f"{algo}.yaml")
         assert meta["config"] == cfg, "Config differs from executed experiment"
         assert meta["actual_timesteps"] == cfg["total_timesteps"] == 100352
         frame = pd.read_csv(folder / "train.monitor.csv", comment="#")
         # В CartPole за каждый шаг начисляется +1. Последний эпизод может не завершиться.
         assert (frame.r == frame.l).all()
+        # В CSV есть только завершённые эпизоды, поэтому допустим остаток менее 500 шагов.
         assert frame.l.sum() <= meta["actual_timesteps"]
         assert meta["actual_timesteps"] - frame.l.sum() < 500
+        # Проверяем крайние точки валидации и пересчитываем показатели по каждой десятке наград.
         points = json.loads((folder / "validation.json").read_text())
         assert points[0]["timesteps"] == 0 and points[-1]["timesteps"] == 100352
         for p in points:
             assert len(p["rewards"]) == 10
             assert np.isclose(np.mean(p["rewards"]), p["mean_reward"])
             assert np.isclose(np.std(p["rewards"]), p["std_reward"])
+        # Итоговая серия использует другие начальные числа. Сверяем состав, сводку и флаг порога.
         result = json.loads((RESULTS / f"eval_{algo}.json").read_text())
         rows = result["episode_results"]
         assert len(rows) == result["episodes"] == 20
@@ -42,6 +50,7 @@ def audit(check_models=False):
         if check_models:
             assert hashlib.sha256((MODELS / f"{algo}.zip").read_bytes()).hexdigest() == meta["model_sha256"]
         print(f"{algo}: raw logs and reported metrics agree")
+    # Манифест видео сверяется с длиной эпизодов и хешем модели, использованной в итоговой оценке.
     video = json.loads((RESULTS / "video_ppo.json").read_text())
     assert [r["seed"] for r in video["episodes"]] == list(range(3000, 3005))
     assert video["frames"] == sum(r["length"] for r in video["episodes"])
@@ -51,6 +60,7 @@ def audit(check_models=False):
 
 
 if __name__ == "__main__":
+    # Без --models достаточно файлов из Git. Для сверки весов нужен архив из Release.
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", action="store_true")
     audit(parser.parse_args().models)

@@ -2,6 +2,7 @@ import gymnasium as gym
 
 
 def test_env_step():
+    """Проверяет четыре компоненты наблюдения и один балл за шаг CartPole."""
     env = gym.make("CartPole-v1")
     obs, _ = env.reset(seed=0)
     assert obs.shape == (4,)

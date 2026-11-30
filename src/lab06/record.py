@@ -15,19 +15,25 @@ from .common import ALGOS, MODELS, RESULTS, ROOT
 
 
 def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int = 3000):
-    """Загружает веса, записывает видео и сохраняет сведения о каждом эпизоде."""
+    """Записывает episodes полных эпизодов модели algo в среде env_id.
+
+    Каждый эпизод начинается с seed + i. На выходе сохраняются MP4,
+    PNG из первого эпизода на шаге 250, если он достигнут, и сводка JSON.
+    """
     torch.set_num_threads(1)
     folder = RESULTS / "videos" / algo
     folder.mkdir(parents=True, exist_ok=True)
     (ROOT / "docs/img").mkdir(parents=True, exist_ok=True)
     path = MODELS / f"{algo}.zip"
     model = ALGOS[algo].load(path, device="cpu")
+    # Для счётчиков используется установленный системный шрифт Windows или Linux.
     font_path = (
         "C:/Windows/Fonts/arial.ttf"
         if Path("C:/Windows/Fonts/arial.ttf").exists()
         else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     )
     font = ImageFont.truetype(font_path, 20)
+    # rgb_array позволяет получить кадр как массив цветов для записи без окна игры.
     env = gym.make(env_id, render_mode="rgb_array")
     # Берём частоту кадров среды. Один записанный кадр соответствует одному шагу.
     fps = env.metadata["render_fps"]
@@ -36,6 +42,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
     try:
         with imageio.get_writer(str(output), fps=fps, codec="libx264", macro_block_size=1) as writer:
             for i in range(episodes):
+                # Начальные числа видеозаписи отделены от валидации и итогового теста.
                 obs, _ = env.reset(seed=seed + i)
                 reward_sum, steps = 0.0, 0
                 while True:
@@ -43,6 +50,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
                     obs, r, terminated, truncated, _ = env.step(int(np.asarray(action).item()))
                     steps += 1
                     reward_sum += float(r)
+                    # Сохраняется положение среды после действия и уже начисленная награда.
                     frame = Image.fromarray(env.render())
                     draw = ImageDraw.Draw(frame)
                     draw.rectangle((0, 0, 600, 76), fill="#13223b")
@@ -55,13 +63,16 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
                         font=font,
                         fill="#8ee6c6",
                     )
+                    # Кодировщик получает каждый кадр по порядку вместе со счётчиками.
                     writer.append_data(np.asarray(frame))
                     frames += 1
                     # Кадр из первого эпизода на половине лимита используется в документации.
                     if i == 0 and steps == 250:
                         frame.save(ROOT / "docs/img" / f"{algo}_episode.png")
+                    # Последний кадр записан выше. Цикл заканчивается по одному из флагов среды.
                     if terminated or truncated:
                         break
+                # Сводка каждого эпизода связывает старт, награду и причину остановки.
                 rows.append(
                     {
                         "episode": i + 1,
@@ -74,6 +85,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
                 )
     finally:
         env.close()
+    # Сводка связывает видео с весами и позволяет проверить файл по контрольному хешу.
     manifest = {
         "algo": algo,
         "env": env_id,
@@ -92,6 +104,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
 
 
 if __name__ == "__main__":
+    # По умолчанию команде достаточно указать алгоритм, число эпизодов — пять.
     ap = argparse.ArgumentParser()
     ap.add_argument("--algo", required=True, choices=ALGOS)
     ap.add_argument("--episodes", type=int, default=5)
