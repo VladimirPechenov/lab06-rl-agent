@@ -1,4 +1,4 @@
-"""Record five complete, unedited seeded episodes with live counters."""
+"""Запись полных эпизодов со счётчиками шагов и накопленной награды."""
 
 import argparse
 import hashlib
@@ -15,6 +15,7 @@ from .common import ALGOS, MODELS, RESULTS, ROOT
 
 
 def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int = 3000):
+    """Загружает веса, записывает видео и сохраняет сведения о каждом эпизоде."""
     torch.set_num_threads(1)
     folder = RESULTS / "videos" / algo
     folder.mkdir(parents=True, exist_ok=True)
@@ -28,6 +29,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
     )
     font = ImageFont.truetype(font_path, 20)
     env = gym.make(env_id, render_mode="rgb_array")
+    # Берём частоту кадров среды. Один записанный кадр соответствует одному шагу.
     fps = env.metadata["render_fps"]
     rows, frames = [], 0
     output = folder / f"{algo}_5_episodes.mp4"
@@ -55,6 +57,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
                     )
                     writer.append_data(np.asarray(frame))
                     frames += 1
+                    # Кадр из первого эпизода на половине лимита используется в документации.
                     if i == 0 and steps == 250:
                         frame.save(ROOT / "docs/img" / f"{algo}_episode.png")
                     if terminated or truncated:
@@ -77,6 +80,7 @@ def record(algo: str, env_id: str = "CartPole-v1", episodes: int = 5, seed: int 
         "episodes": rows,
         "fps": fps,
         "frames": frames,
+        # Длительность в секундах — число кадров, делённое на кадровую частоту.
         "duration_seconds": frames / fps,
         "model_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "video_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),

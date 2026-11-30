@@ -1,4 +1,4 @@
-"""Real SB3 training with independent validation and portable raw logs."""
+"""Обучение агента, отдельные замеры награды и сохранение финальных весов."""
 
 import argparse
 import hashlib
@@ -18,6 +18,8 @@ from .evaluate import rollout
 
 
 class ValidationCallback(BaseCallback):
+    """Вызывается библиотекой во время обучения и записывает оценки текущей модели."""
+
     def __init__(self, cfg, folder):
         super().__init__()
         self.cfg, self.folder = cfg, folder
@@ -25,7 +27,9 @@ class ValidationCallback(BaseCallback):
         self.last_step = -1
 
     def measure(self):
+        """Проверяет модель на фиксированных стартах в отдельном экземпляре среды."""
         step = self.model.num_timesteps
+        # Один и тот же шаг может быть последним плановым замером и концом обучения.
         if step == self.last_step:
             return
         env = gym.make(self.cfg["env"])
@@ -46,6 +50,7 @@ class ValidationCallback(BaseCallback):
         self.last_step = step
         print(f"validation step={step} reward={row['mean_reward']:.1f}", flush=True)
 
+    # Замеры на старте, через eval_freq шагов и после полного бюджета.
     def _on_training_start(self):
         self.measure()
 
@@ -59,11 +64,13 @@ class ValidationCallback(BaseCallback):
 
 
 def train(cfg: dict):
+    """Создаёт среду и модель по конфигурации, обучает её и возвращает экземпляр."""
     folder = RESULTS / cfg["algo"]
     if (folder / "train.json").exists() or (folder / "validation.json").exists():
         raise FileExistsError(f"Archive existing experiment first: {folder}")
     folder.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(cfg["torch_threads"])
+    # Monitor добавляет в CSV награду и длину каждого завершённого эпизода.
     env = Monitor(gym.make(cfg["env"]), str(folder / "train.monitor.csv"))
     started = time.perf_counter()
     try:
@@ -76,6 +83,7 @@ def train(cfg: dict):
             tensorboard_log=str(RUNS),
             **cfg.get("hyperparams", {}),
         )
+        # Валидация записывает метрики. Для итога сохраняется модель после всех шагов.
         model.learn(
             total_timesteps=cfg["total_timesteps"], tb_log_name=cfg["algo"], callback=ValidationCallback(cfg, folder)
         )
@@ -83,6 +91,7 @@ def train(cfg: dict):
         MODELS.mkdir(exist_ok=True)
         path = MODELS / f"{cfg['algo']}.zip"
         model.save(path)
+        # Конфигурация и хеш файла связывают сохранённые веса с конкретным прогоном.
         meta = {
             "config": cfg,
             "actual_timesteps": model.num_timesteps,

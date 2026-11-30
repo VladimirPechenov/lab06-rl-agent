@@ -1,4 +1,4 @@
-"""Regenerate comparison from raw Monitor and validation logs."""
+"""Построение графиков обучения и валидации по исходным журналам."""
 
 import json
 
@@ -12,11 +12,15 @@ from .common import RESULTS  # noqa: E402
 
 
 def plot():
+    """Строит две панели для PPO и DQN и сохраняет их в один PNG."""
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
     for algo, color in [("ppo", "#2563eb"), ("dqn", "#d97706")]:
         frame = pd.read_csv(RESULTS / algo / "train.monitor.csv", comment="#")
+        # l — длина эпизода, r — награда. По X накапливаем длины завершённых эпизодов.
+        # По Y берём среднее наград последних 100 эпизодов или всех доступных в начале.
         axes[0].plot(frame.l.cumsum(), frame.r.rolling(100, min_periods=1).mean(), label=algo.upper(), color=color)
         points = json.loads((RESULTS / algo / "validation.json").read_text())
+        # Правая панель показывает среднее ± стандартное отклонение по 10 стартам.
         axes[1].errorbar(
             [p["timesteps"] for p in points],
             [p["mean_reward"] for p in points],

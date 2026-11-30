@@ -1,4 +1,4 @@
-"""Evaluate final policies on held-out, identical seeded episodes."""
+"""Оценка финальных моделей на одинаковых начальных состояниях среды."""
 
 import argparse
 import hashlib
@@ -12,17 +12,21 @@ from .common import ALGOS, MODELS, RESULTS
 
 
 def rollout(model, env, n, seed):
+    """Возвращает награды, длины и причины завершения n эпизодов с seed по порядку."""
     if n < 1:
         raise ValueError("episodes must be positive")
     episodes = []
     for i in range(n):
+        # Два агента с одинаковым seed получают одинаковое начальное наблюдение.
         obs, _ = env.reset(seed=seed + i)
         total, length = 0.0, 0
         while True:
+            # На проверке модель выбирает действие без случайного исследования.
             action, _ = model.predict(obs, deterministic=True)
             obs, reward, terminated, truncated, _ = env.step(int(np.asarray(action).item()))
             total += float(reward)
             length += 1
+            # В CartPole terminated означает падение или выезд, truncated — лимит шагов.
             if terminated or truncated:
                 break
         episodes.append(
@@ -38,6 +42,7 @@ def rollout(model, env, n, seed):
 
 
 def evaluate(algo: str, env_id: str = "CartPole-v1", n: int = 20, seed: int = 2000) -> dict:
+    """Загружает финальные веса, оценивает модель и сохраняет метрики в JSON."""
     torch.set_num_threads(1)
     path = MODELS / f"{algo}.zip"
     model = ALGOS[algo].load(path, device="cpu")
@@ -55,6 +60,7 @@ def evaluate(algo: str, env_id: str = "CartPole-v1", n: int = 20, seed: int = 20
         "seed_start": seed,
         "deterministic": True,
         "checkpoint": "final",
+        # Средняя награда считается по эпизодам. Std равен sqrt(mean((r − среднее)²)).
         "mean_reward": float(np.mean(rewards)),
         "std_reward": float(np.std(rewards)),
         "min_reward": min(rewards),

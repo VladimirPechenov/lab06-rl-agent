@@ -1,4 +1,4 @@
-"""Recompute published metrics from saved episode-level evidence."""
+"""Независимая сверка опубликованных метрик по данным отдельных эпизодов."""
 
 import argparse
 import hashlib
@@ -11,6 +11,7 @@ from .common import MODELS, RESULTS, load_cfg
 
 
 def audit(check_models=False):
+    """Проверяет журналы и метрики, а с check_models сверяет файлы весов по хешам."""
     for algo in ("ppo", "dqn"):
         folder = RESULTS / algo
         meta = json.loads((folder / "train.json").read_text())
@@ -18,6 +19,7 @@ def audit(check_models=False):
         assert meta["config"] == cfg, "Config differs from executed experiment"
         assert meta["actual_timesteps"] == cfg["total_timesteps"] == 100352
         frame = pd.read_csv(folder / "train.monitor.csv", comment="#")
+        # В CartPole за каждый шаг начисляется +1. Последний эпизод может не завершиться.
         assert (frame.r == frame.l).all()
         assert frame.l.sum() <= meta["actual_timesteps"]
         assert meta["actual_timesteps"] - frame.l.sum() < 500
@@ -35,6 +37,7 @@ def audit(check_models=False):
         assert np.isclose(np.mean([r["reward"] for r in rows]), result["mean_reward"])
         assert np.isclose(np.std([r["reward"] for r in rows]), result["std_reward"])
         assert result["passed"] == (result["mean_reward"] >= 450)
+        # SHA-256 подтверждает, что в итоговой оценке указаны веса этого обучения.
         assert result["model_sha256"] == meta["model_sha256"]
         if check_models:
             assert hashlib.sha256((MODELS / f"{algo}.zip").read_bytes()).hexdigest() == meta["model_sha256"]
